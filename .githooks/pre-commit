@@ -1,0 +1,11 @@
+#!/bin/sh
+# 禁止直接向 main 分支提交。
+branch=$(git symbolic-ref --short HEAD 2>/dev/null)
+if [ "$branch" = "main" ]; then
+  echo ""
+  echo "❌ 禁止直接向 main 分支提交！"
+  echo "   请从 dev 创建 feature/* 分支开发，完成后合并回 dev，再通过 PR 合并到 main。"
+  echo ""
+  exit 1
+fi
+exit 0
