@@ -1,39 +1,19 @@
-import { useEffect, useState } from 'react'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { AuthProvider } from './auth/AuthContext'
+import { ChatPage } from './pages/ChatPage'
+import { LoginPage } from './pages/LoginPage'
 import './App.css'
 
-type Health = { status: string; db: string }
-
-function App() {
-  const [health, setHealth] = useState<Health | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    fetch('/api/health')
-      .then((res) => res.json())
-      .then((data: Health) => setHealth(data))
-      .catch((err: unknown) => setError(String(err)))
-  }, [])
-
+export default function App() {
   return (
-    <main className="app">
-      <h1>DeepSeek Chat</h1>
-      <p className="subtitle">项目初始化检查</p>
-      {health ? (
-        <div className="card">
-          <p>
-            API: <strong>{health.status}</strong>
-          </p>
-          <p>
-            MySQL: <strong>{health.db}</strong>
-          </p>
-        </div>
-      ) : error ? (
-        <p className="error">无法连接后端：{error}</p>
-      ) : (
-        <p>检查中…</p>
-      )}
-    </main>
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/" element={<ChatPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
   )
 }
-
-export default App

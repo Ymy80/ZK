@@ -29,6 +29,9 @@ services:
       dockerfile: Dockerfile
     container_name: deepseek-backend
     restart: unless-stopped
+    env_file:
+      - path: ./backend/.env
+        required: false
     environment:
       APP_NAME: DeepSeek Chat API
       APP_ENV: production
