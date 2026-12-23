@@ -75,16 +75,43 @@ async def _stream_mock(
     content_parts: list[str] = []
 
     if deep_thinking:
+        q = user_text.strip() or "（空问题）"
+        short_q = q[:60] + ("…" if len(q) > 60 else "")
         thoughts = [
-            f"先理解用户问题：「{user_text[:80]}」",
-            "拆分关键需求与约束条件。",
-            f"选用模型 {model['name']}，组织结构化回答。",
-            "检查是否需要列表、表格或代码示例以便 Markdown 演示。",
+            f"【步骤 1 · 理解问题】\n用户问的是：「{short_q}」。\n"
+            "先确认意图：是要方案、解释、步骤，还是对比与建议？\n",
+            "【步骤 2 · 拆解约束】\n"
+            "- 信息是否完整？有没有隐含前提？\n"
+            "- 需要注意时效性、可用性、安全边界吗？\n"
+            "- 回答应偏「可执行」还是「概念说明」？\n",
+            f"【步骤 3 · 选择策略】\n当前前端模型：{model['name']}（{model['id']}）。\n"
+            "组织方式：先给结论/总览 → 再分点展开 → 必要时给示例（列表/表格/代码）。\n",
+            "【步骤 4 · 检索与素材】\n"
+            + (
+                "已开启联网搜索，稍后会把检索卡片里的要点写进正式回答并标注引用。\n"
+                if search_results
+                else "未开启联网搜索，主要依据常识与问题上下文组织答案。\n"
+            ),
+            "【步骤 5 · 推演草稿】\n"
+            "草稿大纲：\n"
+            "1) 一句话回应核心诉求\n"
+            "2) 分步骤或分模块说明\n"
+            "3) 补充注意点 / 常见坑\n"
+            "4) 如适合，给一段可运行示例\n",
+            "【步骤 6 · 自检】\n"
+            "- 有没有答非所问？\n"
+            "- Markdown 结构是否清晰（标题、列表、代码块）？\n"
+            "- 语气是否简洁、可直接照着做？\n"
+            "自检通过，开始输出正式回答。\n",
         ]
         for t in thoughts:
-            reasoning_parts.append(t + "\n")
-            yield sse("reasoning", {"delta": t + "\n"})
-            await asyncio.sleep(0.05)
+            # stream finer chunks so the panel visibly "types"
+            for i in range(0, len(t), 8):
+                delta = t[i : i + 8]
+                reasoning_parts.append(delta)
+                yield sse("reasoning", {"delta": delta})
+                await asyncio.sleep(0.035)
+            await asyncio.sleep(0.12)
 
     answer = _build_mock_answer(user_text, model, search_results)
     # stream by small chunks for SSE demo

@@ -25,11 +25,13 @@ export type ChatMessage = {
   role: 'user' | 'assistant'
   content: string
   reasoning_content?: string | null
+  reasoning_seconds?: number | null
   model?: string | null
   web_search?: boolean
   search_results?: SearchResult[] | null
   created_at?: string
   streaming?: boolean
+  thinking?: boolean
 }
 
 export type ModelInfo = {
