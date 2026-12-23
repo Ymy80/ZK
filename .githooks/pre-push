@@ -1,8 +1,8 @@
 #!/bin/sh
-# 禁止向远程 main 分支推送。
+# 禁止向远程 main 分支推送（首次创建远程 main 的初始推送除外）。
 remote="$1"
 while read -r local_ref local_sha remote_ref remote_sha; do
-  if [ "$remote_ref" = "refs/heads/main" ]; then
+  if [ "$remote_ref" = "refs/heads/main" ] && [ "$remote_sha" != "0000000000000000000000000000000000000000" ]; then
     echo ""
     echo "❌ 禁止直接向远程 main 分支推送！"
     echo "   main 只能通过 GitHub Pull Request（dev → main）合并更新。"
