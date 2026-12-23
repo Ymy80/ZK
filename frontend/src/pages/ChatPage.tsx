@@ -126,6 +126,7 @@ export function ChatPage() {
       reasoning_content: '',
       search_results: null,
       streaming: true,
+      thinking: deepThinking,
       model,
       web_search: webSearch,
     }
@@ -137,6 +138,8 @@ export function ChatPage() {
     let content = ''
     let search: SearchResult[] | null = null
     let convId = activeId
+    const thinkStartedAt = deepThinking ? Date.now() : 0
+    let thinkSeconds: number | null = null
 
     try {
       await streamChat(
@@ -154,11 +157,19 @@ export function ChatPage() {
           },
           onReasoning: (delta) => {
             reasoning += delta
+            const elapsed = thinkStartedAt
+              ? Math.max(1, Math.round((Date.now() - thinkStartedAt) / 1000))
+              : null
             setMessages((prev) => {
               const copy = [...prev]
               const last = copy[copy.length - 1]
               if (last?.role === 'assistant') {
-                copy[copy.length - 1] = { ...last, reasoning_content: reasoning }
+                copy[copy.length - 1] = {
+                  ...last,
+                  reasoning_content: reasoning,
+                  reasoning_seconds: elapsed,
+                  thinking: true,
+                }
               }
               return copy
             })
@@ -175,12 +186,20 @@ export function ChatPage() {
             })
           },
           onContent: (delta) => {
+            if (thinkStartedAt && thinkSeconds === null) {
+              thinkSeconds = Math.max(1, Math.round((Date.now() - thinkStartedAt) / 1000))
+            }
             content += delta
             setMessages((prev) => {
               const copy = [...prev]
               const last = copy[copy.length - 1]
               if (last?.role === 'assistant') {
-                copy[copy.length - 1] = { ...last, content }
+                copy[copy.length - 1] = {
+                  ...last,
+                  content,
+                  thinking: false,
+                  reasoning_seconds: thinkSeconds ?? last.reasoning_seconds,
+                }
               }
               return copy
             })
@@ -190,9 +209,23 @@ export function ChatPage() {
         controller.signal,
       )
       await refreshConversations()
+      if (thinkStartedAt && thinkSeconds === null) {
+        thinkSeconds = Math.max(1, Math.round((Date.now() - thinkStartedAt) / 1000))
+      }
       if (convId) {
         const latest = await api.listMessages(convId)
-        setMessages(latest)
+        setMessages(
+          latest.map((msg, idx) =>
+            idx === latest.length - 1 && msg.role === 'assistant'
+              ? {
+                  ...msg,
+                  reasoning_seconds: thinkSeconds,
+                  thinking: false,
+                  streaming: false,
+                }
+              : msg,
+          ),
+        )
       } else {
         setMessages((prev) => {
           const copy = [...prev]
@@ -202,8 +235,10 @@ export function ChatPage() {
               ...last,
               content,
               reasoning_content: reasoning || null,
+              reasoning_seconds: thinkSeconds,
               search_results: search,
               streaming: false,
+              thinking: false,
             }
           }
           return copy
@@ -307,10 +342,21 @@ export function ChatPage() {
                     ))}
                   </div>
                 )}
-                {m.role === 'assistant' && m.reasoning_content && (
-                  <details className="reasoning" open={!!m.streaming}>
-                    <summary>已深度思考</summary>
-                    <pre>{m.reasoning_content}</pre>
+                {m.role === 'assistant' && (m.reasoning_content || m.thinking) && (
+                  <details
+                    className={`reasoning ${m.thinking ? 'thinking' : ''}`}
+                    open={m.thinking || !!m.streaming || !m.content}
+                  >
+                    <summary>
+                      <span className="reasoning-icon">{m.thinking ? '◐' : '✓'}</span>
+                      {m.thinking
+                        ? `正在深度思考${m.reasoning_seconds ? `（${m.reasoning_seconds}s）` : '…'}`
+                        : `已深度思考${m.reasoning_seconds ? `（用时 ${m.reasoning_seconds} 秒）` : ''}`}
+                    </summary>
+                    <pre className="reasoning-body">
+                      {m.reasoning_content || '正在展开推理步骤…'}
+                      {m.thinking && <span className="cursor">▍</span>}
+                    </pre>
                   </details>
                 )}
                 {m.role === 'user' ? (
@@ -318,7 +364,7 @@ export function ChatPage() {
                 ) : (
                   <MarkdownView content={m.content} />
                 )}
-                {m.streaming && !m.content && <span className="cursor">▍</span>}
+                {m.streaming && !m.content && !m.thinking && <span className="cursor">▍</span>}
               </div>
             </div>
           ))}
