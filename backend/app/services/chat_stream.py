@@ -135,6 +135,8 @@ async def _stream_mock(
 def _build_mock_answer(
     user_text: str, model: dict, search_results: list[dict] | None
 ) -> str:
+    q = user_text.strip() or "（空消息）"
+    title = q[:48] + ("…" if len(q) > 48 else "")
     cite = ""
     if search_results:
         cite = "\n\n### 参考来源\n" + "\n".join(
@@ -142,26 +144,91 @@ def _build_mock_answer(
         )
 
     detail = "更详尽、带步骤拆解" if model["id"] == "deepseek-v4-pro" else "简洁要点"
+    body = _mock_body_for_question(q, model["id"] == "deepseek-v4-pro")
     return (
-        f"## 关于「{user_text[:40]}」\n\n"
+        f"## 针对你的问题\n\n"
+        f"> {title}\n\n"
         f"当前模型：**{model['name']}**（{detail}）。\n\n"
-        "### 要点\n"
-        "1. 先明确目标与约束\n"
-        "2. 给出可执行方案\n"
-        "3. 补充注意事项\n\n"
-        "### 示例代码\n"
-        "```python\n"
-        "def hello(name: str) -> str:\n"
-        '    return f"Hello, {name}!"\n'
-        "\n"
-        'print(hello("DeepSeek"))\n'
-        "```\n\n"
-        "| 项目 | 说明 |\n"
-        "| --- | --- |\n"
-        f"| 模型 | {model['id']} |\n"
-        "| 模式 | 模拟 SSE（未配置 API Key） |\n"
+        f"{body}\n"
+        "---\n"
+        "> 提示：当前是**模拟回答**。在 `backend/.env` 填写 `DEEPSEEK_API_KEY` 并重启后端后，"
+        "会改为真实 DeepSeek 流式回答。\n"
         f"{cite}\n"
     )
+
+
+def _mock_body_for_question(q: str, pro: bool) -> str:
+    lower = q.lower()
+    if any(k in q for k in ("旅游", "行程", "攻略", "几天", "昆明", "北京", "上海", "杭州")):
+        place = "目的地"
+        for name in ("昆明", "北京", "上海", "杭州", "成都", "西安", "广州", "深圳"):
+            if name in q:
+                place = name
+                break
+        days = "三天" if "三" in q or "3" in q else ("两天" if "两" in q or "2" in q else "几天")
+        extra = (
+            f"\n### 更细的时间表（V4 Pro）\n"
+            f"- 08:30 出发 / 12:00 午餐 / 18:30 晚饭\n"
+            f"- 预留机动 2 小时应对排队与天气\n"
+            if pro
+            else ""
+        )
+        return (
+            f"### {place}{days}行程建议\n"
+            f"1. **Day1**：市区核心景点 + 夜市小吃，先适应节奏\n"
+            f"2. **Day2**：特色一日游（自然/古镇二选一），早出晚归\n"
+            f"3. **Day3**：轻松打卡 + 返程，避免排太满\n\n"
+            f"### 预算与注意\n"
+            f"- 人均约 800–1800（不含大交通），看住宿档次\n"
+            f"- 关注天气、门票预约、地铁/打车高峰\n"
+            f"- 针对「{q[:30]}」：优先把必去点放前两天\n"
+            f"{extra}"
+        )
+    if any(k in q for k in ("代码", "python", "函数", "报错", "bug", "编程", "js", "java")):
+        return (
+            "### 思路\n"
+            f"1. 先复述需求：{q[:80]}\n"
+            "2. 给出最小可运行示例\n"
+            "3. 说明常见坑\n\n"
+            "### 示例\n"
+            "```python\n"
+            "def answer(question: str) -> str:\n"
+            '    """按问题返回说明（模拟模式）。"""\n'
+            "    return f'收到问题：{question[:40]}'\n"
+            "\n"
+            f'print(answer({q[:20]!r}))\n'
+            "```\n"
+        )
+    if any(k in lower for k in ("什么是", "介绍", "解释", "why", "how", "如何", "怎么")):
+        return (
+            f"### 简要解释\n"
+            f"围绕「{q[:60]}」，可以分三层理解：\n\n"
+            f"1. **是什么**：先给定义/结论\n"
+            f"2. **为什么**：背景与动机\n"
+            f"3. **怎么用**：2–3 个可操作步骤\n\n"
+            + (
+                "### 展开\n- 适用场景\n- 不适用边界\n- 一个对照例子\n"
+                if pro
+                else "如需更细，可切换 **V4 Pro** 或开启深度思考。\n"
+            )
+        )
+    # default: still echo the actual question, not a fixed hello template
+    steps = (
+        [
+            f"直接回应用户原话中的关键信息：{q[:100]}",
+            "给出 3 条可执行建议，避免空话",
+            "补充风险/前提，方便落地",
+            "用列表或表格整理，方便扫读",
+        ]
+        if pro
+        else [
+            f"抓住问题核心：{q[:80]}",
+            "用条目给出答案要点",
+            "必要时附一句下一步行动建议",
+        ]
+    )
+    numbered = "\n".join(f"{i}. {s}" for i, s in enumerate(steps, 1))
+    return f"### 回答要点\n{numbered}\n"
 
 
 async def _stream_real(
